@@ -1,7 +1,6 @@
 package com.senliast.updatesmanagerextended;
 
 import android.graphics.drawable.Drawable;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,24 +10,20 @@ import android.widget.TextView;
 import com.google.android.material.checkbox.MaterialCheckBox;
 
 import java.util.List;
-import java.util.Set;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class AppAdapter2 extends RecyclerView.Adapter<AppAdapter2.AppViewHolder> {
-
-    private List<AppInfo2> appList;
-    private Set<SavedApp> savedApps;
+    private List<DisplayedApp2> appList;;
     private OnToggleListener toggleListener;
 
     public interface OnToggleListener {
         void onToggle(String appName, String packageName, Drawable appIcon, boolean isChecked);
     }
 
-    public AppAdapter2(List<AppInfo2> appList, Set<SavedApp> savedApps, OnToggleListener toggleListener) {
+    public AppAdapter2(List<DisplayedApp2> appList, OnToggleListener toggleListener) {
         this.appList = appList;
-        this.savedApps = savedApps;
         this.toggleListener = toggleListener;
     }
 
@@ -41,31 +36,28 @@ public class AppAdapter2 extends RecyclerView.Adapter<AppAdapter2.AppViewHolder>
 
     @Override
     public void onBindViewHolder(@NonNull AppViewHolder holder, int position) {
-        AppInfo2 app = appList.get(position);
+        DisplayedApp2 app = appList.get(position);
         holder.appName.setText(app.getAppName());
         holder.packageName.setText(app.getPackageName());
         holder.appIcon.setImageDrawable(app.getAppIcon());
 
         holder.materialCheckBox.setOnCheckedChangeListener(null);
         holder.itemView.setOnClickListener(null);
-
-        boolean isToggled = false;
-        for (SavedApp item : savedApps) {
-            if (item.packageName.equals(app.getPackageName())) {
-                isToggled = true;
-                break;
-            }
-        }
-        holder.materialCheckBox.setChecked(isToggled);
+        holder.materialCheckBox.setChecked(app.isEnabled());
 
         holder.materialCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            int currentPosition = holder.getBindingAdapterPosition();
+            if (currentPosition == RecyclerView.NO_POSITION) return;
+
+            DisplayedApp2 currentApp = appList.get(currentPosition);
             toggleListener.onToggle(
-                    app.getAppName(),
-                    app.getPackageName(),
-                    app.getAppIcon(),
+                    currentApp.getAppName(),
+                    currentApp.getPackageName(),
+                    currentApp.getAppIcon(),
                     isChecked
             );
         });
+
         holder.itemView.setOnClickListener(v -> {
             holder.materialCheckBox.setChecked(!holder.materialCheckBox.isChecked());
         });

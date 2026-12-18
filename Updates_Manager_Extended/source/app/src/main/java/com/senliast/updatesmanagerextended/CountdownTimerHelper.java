@@ -3,6 +3,8 @@ package com.senliast.updatesmanagerextended;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.Locale;
+
 public class CountdownTimerHelper {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -84,6 +86,6 @@ public class CountdownTimerHelper {
         long totalSeconds = millis / 1000;
         long minutes = (totalSeconds % 3600) / 60;
         long seconds = totalSeconds % 60;
-        return String.format("%02d:%02d", minutes, seconds);
+        return String.format(Locale.US, "%02d:%02d", minutes, seconds);
     }
 }

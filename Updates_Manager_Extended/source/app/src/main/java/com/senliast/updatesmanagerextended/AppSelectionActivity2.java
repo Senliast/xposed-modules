@@ -14,7 +14,6 @@ import android.view.View;
 
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.senliast.UmeApplication;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AlertDialog;
@@ -45,8 +45,8 @@ public class AppSelectionActivity2 extends AppCompatActivity {
 
     private RecyclerView recyclerView;
     private AppAdapter2 appAdapter;
-    private List<AppInfo2> appList;
-    private List<AppInfo2> finalAppList;
+    private List<DisplayedApp2> appList;
+    private List<DisplayedApp2> finalAppList;
     private Set<SavedApp> savedApps;
     private boolean showSystemApps = false;
     private boolean sortToggledFirst = false;
@@ -57,8 +57,11 @@ public class AppSelectionActivity2 extends AppCompatActivity {
     private AlertDialog alertDialogDialogLoading;
     private Toolbar toolbar;
     private List<Group> groups = new ArrayList<>();
-    private Set<String> savedPackageNamesOnly = new HashSet<>();
     private ColorMatrix matrix = new ColorMatrix();
+    private ExecutorService executor;
+    private Future<?> loadingTask;
+    private int loadingTaskId = 0;
+    private boolean activityResumed = false;
 
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     @Override
@@ -96,7 +99,7 @@ public class AppSelectionActivity2 extends AppCompatActivity {
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(!Utils.isDarkModeActive());
         controller.setAppearanceLightNavigationBars(!Utils.isDarkModeActive());
-
+        matrix.setSaturation(0f);
         toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayShowTitleEnabled(false);
@@ -113,7 +116,6 @@ public class AppSelectionActivity2 extends AppCompatActivity {
                 .build();
         viewDialogLoading = getLayoutInflater().inflate(R.layout.dialog_loading, null);
         builder = new MaterialAlertDialogBuilder(this);
-        alertDialogDialogLoading = builder.create();
         builder.setView(viewDialogLoading);
         alertDialogDialogLoading = builder.create();
         searchView = findViewById(R.id.searchView);
@@ -124,36 +126,66 @@ public class AppSelectionActivity2 extends AppCompatActivity {
         finalAppList = new ArrayList<>();
         savedApps = new HashSet<>();
 
-        appAdapter = new AppAdapter2(finalAppList, savedApps, new AppAdapter2.OnToggleListener() {
+        appAdapter = new AppAdapter2(finalAppList, new AppAdapter2.OnToggleListener() {
             @Override
             public void onToggle(String appName, String packageName, Drawable appIcon, boolean isChecked) {
+                boolean removed = false;
+
+                // Update the displayed object
+                for (DisplayedApp2 app : appList) {
+                    if (app.getPackageName().equals(packageName)) {
+                        app.setEnabled(isChecked);   // ← required
+                        break;
+                    }
+                }
+                for (DisplayedApp2 app : finalAppList) {
+                    if (app.getPackageName().equals(packageName)) {
+                        app.setEnabled(isChecked);   // ← required
+                        break;
+                    }
+                }
+
                 if (isChecked) {
-                    savedApps.add(new SavedApp(appName, packageName, Status.ENABLED_IMMEDIATELY, 0L));
-                    preferencesManager.saveAppIcon(UmeApplication.getAppContext(), appIcon, packageName);
-                    savedPackageNamesOnly.add(packageName);
+                    savedApps.add(new SavedApp(
+                            appName, packageName, appIcon,
+                            Status.ENABLED_IMMEDIATELY, 0L,
+                            groups.get(Shared.groupIndexToEdit).getId()
+                    ));
                 } else {
-                    Iterator<SavedApp> iteratorToggledApps = savedApps.iterator();
-                    while (iteratorToggledApps.hasNext()) {
-                        SavedApp item = iteratorToggledApps.next();
-                        if (item.packageName.equals(packageName)) {
-                            iteratorToggledApps.remove();
-                            preferencesManager.deleteAppIcon(UmeApplication.getAppContext(), packageName);
-                            savedPackageNamesOnly.remove(packageName);
-                        }
+                    savedApps.removeIf(sa -> sa.getPackageName().equals(packageName));
+
+                    boolean installed = false;
+                    try {
+                        getPackageManager().getApplicationInfo(packageName, 0);
+                        installed = true;
+                    } catch (PackageManager.NameNotFoundException ignored) {}
+
+                    if (!installed) {
+                        appList.removeIf(app -> app.getPackageName().equals(packageName));
+                        removed = true;
                     }
                 }
 
                 saveToggledApps();
 
-                if (sortToggledFirst) {
+                if (removed || sortToggledFirst) {
+                    filterApps();
                     sortApps();
+                } else {
+                    int position = -1;
+                    for (int i = 0; i < finalAppList.size(); i++) {
+                        if (finalAppList.get(i).getPackageName().equals(packageName)) {
+                            position = i;
+                            break;
+                        }
+                    }
+                    if (position != -1) {
+                        appAdapter.notifyItemChanged(position);
+                    }
                 }
             }
         });
         recyclerView.setAdapter(appAdapter);
-
-        loadToggledApps();
-        loadInstalledApps();
 
         toolbar.setNavigationOnClickListener(new View.OnClickListener() {
             @Override
@@ -194,7 +226,7 @@ public class AppSelectionActivity2 extends AppCompatActivity {
             finalAppList.addAll(appList);
         } else {
             String lowerQuery = query.toLowerCase();
-            for (AppInfo2 app : appList) {
+            for (DisplayedApp2 app : appList) {
                 if (app.getAppName().toLowerCase().contains(lowerQuery) ||
                         app.getPackageName().toLowerCase().contains(lowerQuery)) {
                     finalAppList.add(app);
@@ -204,62 +236,132 @@ public class AppSelectionActivity2 extends AppCompatActivity {
         appAdapter.notifyDataSetChanged();
     }
 
+
     private void loadInstalledApps() {
+        if (!activityResumed) {
+            return;
+        }
+
         alertDialogDialogLoading.show();
         alertDialogDialogLoading.setCancelable(false);
         alertDialogDialogLoading.setCanceledOnTouchOutside(false);
-        alertDialogDialogLoading.setOnKeyListener((dialog, keyCode, event) -> true);
+        alertDialogDialogLoading.setOnKeyListener(
+                (dialog, keyCode, event) -> true
+        );
 
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.execute(() -> {
+        final int currentTaskId = ++loadingTaskId;
 
-            appList.clear();
-            finalAppList.clear();
+        if (loadingTask != null && !loadingTask.isDone()) {
+            loadingTask.cancel(true);
+        }
+
+        if (executor == null || executor.isShutdown()) {
+            executor = Executors.newSingleThreadExecutor();
+        }
+
+        final List<SavedApp> savedAppsSnapshot = new ArrayList<>(savedApps);
+        final boolean showSystemAppsSnapshot = showSystemApps;
+
+        loadingTask = executor.submit(() -> {
+            List<DisplayedApp2> newAppList = new ArrayList<>();
+            List<SavedApp> newSavedApps = new ArrayList<>();
             PackageManager pm = getPackageManager();
+
+            Set<String> savedPackageNames = new HashSet<>();
+            for (SavedApp sa : savedAppsSnapshot) {
+                if (sa.getPackageName() != null) {
+                    savedPackageNames.add(sa.getPackageName());
+                }
+            }
+
             List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-            for (ApplicationInfo app : apps) {
-                if (showSystemApps || (app.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
-                    String appName = app.loadLabel(pm).toString();
-                    Drawable appIcon = app.loadIcon(pm);
-                    String packageName = app.packageName;
-                    appList.add(new AppInfo2(appName, packageName, appIcon));
+
+            try {
+                // 1. Installed apps (respect showSystemApps)
+                for (ApplicationInfo app : apps) {
+                    if (Thread.currentThread().isInterrupted()) return;
+
+                    boolean isSystem = (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                            || (app.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+
+                    if (showSystemAppsSnapshot || !isSystem) {
+                        try {
+                            String appName = app.loadLabel(pm).toString();
+                            Drawable appIcon = app.loadIcon(pm);
+                            boolean isSaved = savedPackageNames.contains(app.packageName);
+
+                            newAppList.add(new DisplayedApp2(appName, app.packageName, appIcon, isSaved));
+                        } catch (Exception ignored) {}
+                    }
                 }
+
+                // 2. Always show saved apps that are not installed (grayscale)
+                for (SavedApp savedApp : savedAppsSnapshot) {
+                    if (Thread.currentThread().isInterrupted()) return;
+
+                    boolean installed = false;
+                    try {
+                        pm.getApplicationInfo(savedApp.getPackageName(), 0);
+                        installed = true;
+                    } catch (PackageManager.NameNotFoundException ignored) {}
+
+                    if (!installed) {
+                        Drawable icon = savedApp.getIcon();
+                        if (icon != null) {
+                            icon = icon.mutate();
+                            icon.setColorFilter(new ColorMatrixColorFilter(matrix));
+                        }
+                        newAppList.add(new DisplayedApp2(
+                                savedApp.getAppName(),
+                                savedApp.getPackageName(),
+                                icon,
+                                true
+                        ));
+                    }
+                }
+
+                // Do NOT rebuild savedApps here.
+                // Keep the original savedApps unchanged.
+
+            } catch (Exception e) {
+                if (Thread.currentThread().isInterrupted()) return;
             }
 
-            savedPackageNamesOnly.clear();
-
-            for (SavedApp savedApp: savedApps) {
-                try {
-                    // If the app is installed - this will succeed
-                    Drawable temp = pm.getApplicationIcon(savedApp.packageName);
-                    // appList.add(new AppInfo2(savedApp.appName, savedApp.packageName, pm.getApplicationIcon(savedApp.packageName)));
-                } catch (Exception e) {
-                    // "pm.getApplicationIcon()" failed - this means, the app is not installed and saved icon will be loaded
-                    Drawable icon = preferencesManager.getSavedAppIcon(UmeApplication.getAppContext(), savedApp.packageName);
-                    icon.setColorFilter(new ColorMatrixColorFilter(matrix));
-                    appList.add(new AppInfo2(savedApp.appName, savedApp.packageName, icon));
-                }
-                savedPackageNamesOnly.add(savedApp.packageName);
-            }
-
-            finalAppList.addAll(appList);
+            if (Thread.currentThread().isInterrupted()) return;
 
             runOnUiThread(() -> {
+                if (!activityResumed || isFinishing() || isDestroyed()) return;
+                if (currentTaskId != loadingTaskId) return;
+
+                appList.clear();
+                appList.addAll(newAppList);
                 filterApps();
                 sortApps();
                 alertDialogDialogLoading.dismiss();
             });
         });
-        executor.shutdown();
     }
+
 
     private void sortApps() {
         if (sortToggledFirst) {
-            Collections.sort(finalAppList, new Comparator<AppInfo2>() {
+            Collections.sort(finalAppList, new Comparator<DisplayedApp2>() {
                 @Override
-                public int compare(AppInfo2 app1, AppInfo2 app2) {
-                    boolean isToggled1 = savedPackageNamesOnly.contains(app1.getPackageName());
-                    boolean isToggled2 = savedPackageNamesOnly.contains(app2.getPackageName());
+                public int compare(DisplayedApp2 app1, DisplayedApp2 app2) {
+                    boolean isToggled1 = false;
+                    for (SavedApp savedApp : savedApps) {
+                        if (savedApp.getPackageName().equals(app1.getPackageName())) {
+                            isToggled1 = true;
+                            break;
+                        }
+                    }
+                    boolean isToggled2 = false;
+                    for (SavedApp savedApp : savedApps) {
+                        if (savedApp.getPackageName().equals(app2.getPackageName())) {
+                            isToggled2 = true;
+                            break;
+                        }
+                    }
                     if (isToggled1 && !isToggled2) return -1;
                     if (!isToggled1 && isToggled2) return 1;
                     return app1.getAppName().compareToIgnoreCase(app2.getAppName());
@@ -268,30 +370,70 @@ public class AppSelectionActivity2 extends AppCompatActivity {
         } else {
             Collections.sort(finalAppList, (app1, app2) -> app1.getAppName().compareToIgnoreCase(app2.getAppName()));
         }
-        appAdapter.notifyItemRangeChanged(0, finalAppList.size());
+        appAdapter.notifyDataSetChanged();
     }
 
     private void loadToggledApps() {
         groups = preferencesManager.getGroups();
-
-        if (appAdapter != null) { appAdapter.notifyDataSetChanged(); }
         savedApps.clear();
-        savedApps.addAll(groups.get(AppGlobals.groupToEdit).getAppsToBlockUpdates());
+        savedApps.addAll(groups.get(Shared.groupIndexToEdit).getAppsToBlockUpdates());
+        if (appAdapter != null) {
+            appAdapter.notifyDataSetChanged();
+        }
     }
 
     private void saveToggledApps() {
-        groups.get(AppGlobals.groupToEdit).setAppsToBlockUpdates(savedApps);
+        groups.get(Shared.groupIndexToEdit).setAppsToBlockUpdates(savedApps);
         preferencesManager.setGroups(groups);
     }
 
-    public boolean isPackageInstalled(String packageName) {
-        PackageManager pm = getPackageManager();
+    @Override
+    protected void onResume() {
+        super.onResume();
+        activityResumed = true;
+        loadToggledApps();
+        loadInstalledApps();
+    }
 
-        try {
-            pm.getPackageInfo(packageName, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+
+        if (loadingTask != null) {
+            loadingTask.cancel(true);
+            loadingTask = null;
+        }
+
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
+
+        if (alertDialogDialogLoading != null &&
+                alertDialogDialogLoading.isShowing()) {
+            alertDialogDialogLoading.dismiss();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+
+        activityResumed = false;
+
+        // Invalidate any pending loading result.
+        loadingTaskId++;
+
+        // Cancel the loading task.
+        if (loadingTask != null) {
+            loadingTask.cancel(true);
+            loadingTask = null;
+        }
+
+        // Dismiss the loading dialog.
+        if (alertDialogDialogLoading != null &&
+                alertDialogDialogLoading.isShowing()) {
+            alertDialogDialogLoading.dismiss();
         }
     }
 

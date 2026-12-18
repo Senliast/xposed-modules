@@ -59,8 +59,10 @@ public class AboutActivity extends AppCompatActivity {
             return insets;
         });
         getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(!Utils.isDarkModeActive());
+        controller.setAppearanceLightNavigationBars(!Utils.isDarkModeActive());
 
         toolbar = findViewById(R.id.toolbar);
         toolbar.setNavigationIcon(R.drawable.back_button);

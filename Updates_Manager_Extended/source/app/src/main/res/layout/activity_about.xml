@@ -41,6 +41,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
+                android:layout_marginTop="20dp"
                 android:layout_marginEnd="20dp"
                 android:text="@string/about_app_part_2"
                 app:layout_constraintEnd_toEndOf="parent"
@@ -54,10 +55,10 @@
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginEnd="20dp"
-                android:text="@string/info_always_reboot_after_update"
+                android:text="@string/info_turn_off_battery_optimization"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/textViewAboutPart2" />
+                app:layout_constraintTop_toBottomOf="@id/textViewAboutPart2" />
 
             <TextView
                 android:id="@+id/textViewAboutPart4"
@@ -69,7 +70,7 @@
                 android:text="@string/about_app_part_4"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/textViewAboutPart3" />
+                app:layout_constraintTop_toBottomOf="@id/textViewAboutPart3" />
 
             <TextView
                 android:id="@+id/textViewAboutPart5"

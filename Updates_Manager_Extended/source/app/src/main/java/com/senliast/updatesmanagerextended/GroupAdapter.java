@@ -11,18 +11,15 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.senliast.UmeApplication;
 
 import java.util.List;
 
 public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.ViewHolder> {
-
     private final List<Group> groups;
     private final GroupActionListener listener;
     private final Context context;
-    private int rectangleColor = -1;
     private final CountdownTimerHelper.OnTimerFinishListener finishListener;
     private PreferencesManager preferencesManager = new PreferencesManager();
 
@@ -48,23 +45,24 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.ViewHolder> 
         holder.textViewName.setSelected(true);
 
         holder.buttonSelectInstallationSources.setOnClickListener(v -> {
-            int pos = holder.getAdapterPosition();
-            if (pos != RecyclerView.NO_POSITION) listener.onButtonSelectInstallationSourceClicked(pos);
+            int pos = holder.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) {
+                listener.onButtonSelectInstallationSourceClicked(pos);
+            }
         });
 
         holder.buttonSelectBlacklistedApps.setOnClickListener(v -> {
-            int pos = holder.getAdapterPosition();
-            if (pos != RecyclerView.NO_POSITION) listener.onButtonSelectBlacklistedAppsClicked(pos);
+            int pos = holder.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) {
+                listener.onButtonSelectBlacklistedAppsClicked(pos);
+            }
         });
 
-        // Remove listener to avoid loops
         holder.switchToggle.setOnCheckedChangeListener(null);
-        holder.obvSwitchEnableGroup.setOnClickListener(null);
-
-        // Set initial state as the items can be re-used
+        holder.cardSwitch.setOnClickListener(null);
+        holder.cardSwitch.setClickable(false);
+        holder.cardSwitch.setFocusable(false);
         holder.switchToggle.setEnabled(true);
-        holder.obvSwitchEnableGroup.setClickable(true);
-
         holder.timerHelper.stop();
 
         if (preferencesManager.getModuleStatus().equals(Status.ENABLED_IMMEDIATELY)  || (preferencesManager.getModuleStatus().equals(Status.ENABLED_SINCE) && System.currentTimeMillis() >= preferencesManager.getModuleStatusTime())) {
@@ -76,48 +74,51 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.ViewHolder> 
                     holder.switchToggle.setChecked(false);
                     holder.textViewStatus.setText(UmeApplication.getAppContext().getText(R.string.group_status_disabled));
                 } else {
-                    holder.timerHelper.stop();
                     long endTime = group.getStatusTime();
                     holder.timerHelper.startCountdown(
                             endTime,
                             timeLeft -> holder.textViewStatus.setText(UmeApplication.getAppContext().getString(R.string.group_status_paused) + timeLeft),
-                            pos -> {
-                                finishListener.onTimerFinished(pos);
-                            },
+                            pos -> finishListener.onTimerFinished(holder.getBindingAdapterPosition()),
                             position
                     );
                 }
             }
 
             holder.switchToggle.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (listener != null) {
-                    listener.onSwitchToggled(position, isChecked, group);
+                int pos = holder.getBindingAdapterPosition();
+                if (pos != RecyclerView.NO_POSITION && listener != null) {
+                    listener.onSwitchToggled(pos, isChecked, groups.get(pos));
                 }
             });
 
-            holder.obvSwitchEnableGroup.setOnClickListener(v -> {
-                holder.switchToggle.setChecked(!holder.switchToggle.isChecked());
-            });
+            holder.cardSwitch.setOnClickListener(v ->
+                    holder.switchToggle.setChecked(!holder.switchToggle.isChecked())
+            );
+
+            holder.cardSwitch.setFocusable(true);
+            holder.cardSwitch.setEnabled(true);
         } else {
             holder.switchToggle.setChecked(false);
             holder.switchToggle.setEnabled(false);
             holder.textViewStatus.setText(UmeApplication.getAppContext().getText(R.string.app_status_disabled_for_groups));
-            holder.obvSwitchEnableGroup.setClickable(false);
-            holder.obvSwitchEnableGroup.setOnClickListener(null);
+            holder.cardSwitch.setOnClickListener(null);
+            holder.cardSwitch.setClickable(false);
+            holder.cardSwitch.setFocusable(false);
         }
 
         holder.buttonRename.setOnClickListener(v -> {
-            int pos = holder.getAdapterPosition();
-            if (pos != RecyclerView.NO_POSITION) listener.onRename(pos);
+            int pos = holder.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) {
+                listener.onRename(pos);
+            }
         });
 
         holder.buttonRemove.setOnClickListener(v -> {
-            int pos = holder.getAdapterPosition();
-            if (pos != RecyclerView.NO_POSITION) listener.onDelete(pos);
+            int pos = holder.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) {
+                listener.onDelete(pos);
+            }
         });
-
-        holder.obvSwitchEnableGroup.setRectangleColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorPrimary));
-        holder.llCard.setBackgroundColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorSecondaryContainer));
     }
 
     public void revertSwitch(int position) {
@@ -125,18 +126,18 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.ViewHolder> 
     }
 
     @Override
-    public int getItemCount() {
-        return groups.size();
+    public int getItemCount() { return
+            groups.size();
     }
 
     class ViewHolder extends RecyclerView.ViewHolder {
         TextView textViewName;
         Button buttonSelectInstallationSources, buttonSelectBlacklistedApps, buttonRename, buttonRemove;
         MaterialSwitch switchToggle;
-        ObjectBackgroundView obvSwitchEnableGroup;
         LinearLayout llCard;
         TextView textViewStatus;
         CountdownTimerHelper timerHelper = new CountdownTimerHelper();
+        View cardSwitch;
 
         ViewHolder(View itemView) {
             super(itemView);
@@ -146,9 +147,9 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.ViewHolder> 
             switchToggle = itemView.findViewById(R.id.switchToggle);
             buttonRename = itemView.findViewById(R.id.buttonRename);
             buttonRemove = itemView.findViewById(R.id.buttonDelete);
-            obvSwitchEnableGroup = itemView.findViewById(R.id.obvSwitchEnableGroup);
             llCard = itemView.findViewById(R.id.llCard);
             textViewStatus = itemView.findViewById(R.id.textViewGroupStatus);
+            cardSwitch = itemView.findViewById(R.id.cardSwitch);
         }
     }
 

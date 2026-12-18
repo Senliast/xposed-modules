@@ -11,27 +11,21 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.List;
-import java.util.Set;
 
 public class AppAdapter1 extends RecyclerView.Adapter<AppAdapter1.AppViewHolder> {
-
-    private List<AppInfo1> appList;
-    private Set<SavedApp> savedApps;
+    private List<DisplayedApp1> appList;
     private OnToggleListener toggleListener;
     private PreferencesManager preferencesManager = new PreferencesManager();
     private List<Group> groups;
-    private int groupPosition;
     private final AppCountdownTimerHelper.OnTimerFinishListener finishListener;
 
     public interface OnToggleListener {
         void onToggle(int position, boolean isChecked, String packageName);
     }
 
-    public AppAdapter1(List<Group> groups, int groupPosition, List<AppInfo1> appList, Set<SavedApp> savedApps, OnToggleListener toggleListener, AppCountdownTimerHelper.OnTimerFinishListener finishListener) {
-        this.groups = groups;
-        this.groupPosition = groupPosition;
+    public AppAdapter1(List<DisplayedApp1> appList, OnToggleListener toggleListener, AppCountdownTimerHelper.OnTimerFinishListener finishListener) {
+        this.groups = preferencesManager.getGroups();
         this.appList = appList;
-        this.savedApps = savedApps;
         this.toggleListener = toggleListener;
         this.finishListener = finishListener;
     }
@@ -45,7 +39,7 @@ public class AppAdapter1 extends RecyclerView.Adapter<AppAdapter1.AppViewHolder>
 
     @Override
     public void onBindViewHolder(@NonNull AppViewHolder holder, int position) {
-        AppInfo1 app = appList.get(position);
+        DisplayedApp1 app = appList.get(position);
         holder.appName.setText(app.getAppName());
         holder.packageName.setText(app.getPackageName());
         holder.appIcon.setImageDrawable(app.getAppIcon());
@@ -59,45 +53,48 @@ public class AppAdapter1 extends RecyclerView.Adapter<AppAdapter1.AppViewHolder>
         holder.itemView.setOnClickListener(null);
         holder.itemView.setClickable(true);
 
-
         if (preferencesManager.getModuleStatus().equals(Status.ENABLED_IMMEDIATELY)  || (preferencesManager.getModuleStatus().equals(Status.ENABLED_SINCE) && System.currentTimeMillis() >= preferencesManager.getModuleStatusTime())) {
-            if (groups.get(groupPosition).getStatus().equals(Status.ENABLED_IMMEDIATELY) || (groups.get(groupPosition).getStatus().equals(Status.ENABLED_SINCE) && System.currentTimeMillis() >= groups.get(groupPosition).getStatusTime())) {
-                for (SavedApp savedApp : savedApps) {
-                    if (savedApp.packageName.equals(app.getPackageName())) {
-                        if (savedApp.status.equals(Status.ENABLED_IMMEDIATELY) || (savedApp.status.equals(Status.ENABLED_SINCE) && System.currentTimeMillis() >= savedApp.statusTime)) {
-                            holder.toggleSwitch.setChecked(true);
-                            holder.timerHelper.stop();
-                            holder.timerText.setVisibility(View.GONE);
-                            holder.timerDivider.setVisibility(View.GONE);
-                        } else if (savedApp.status.equals(Status.ENABLED_SINCE) && System.currentTimeMillis() < savedApp.statusTime) {
-                            holder.toggleSwitch.setChecked(false);
-                            holder.timerText.setVisibility(View.VISIBLE);
-                            holder.timerDivider.setVisibility(View.VISIBLE);
-                            holder.timerHelper.stop();
-                            long endTime = savedApp.statusTime;
-                            holder.timerHelper.startCountdown(
-                                    endTime,
-                                    timeLeft -> holder.timerText.setText(timeLeft),
-                                    pos -> {
-                                        finishListener.onTimerFinished(app.getPackageName(), pos);
-                                    },
-                                    position
-                            );
-                        } else {
-                            holder.toggleSwitch.setChecked(false);
-                            holder.timerText.setVisibility(View.GONE);
-                            holder.timerDivider.setVisibility(View.GONE);
-                        }
-                        break;
-                    }
+            if (groups.get(Shared.groupIndexToEdit).getStatus().equals(Status.ENABLED_IMMEDIATELY) || (groups.get(Shared.groupIndexToEdit).getStatus().equals(Status.ENABLED_SINCE) && System.currentTimeMillis() >= groups.get(Shared.groupIndexToEdit).getStatusTime())) {
+                if (app.getStatus().equals(Status.ENABLED_IMMEDIATELY) || (app.getStatus().equals(Status.ENABLED_SINCE) && System.currentTimeMillis() >= app.getStatusTime())) {
+                    holder.toggleSwitch.setChecked(true);
+                    holder.timerHelper.stop();
+                    holder.timerText.setVisibility(View.GONE);
+                    holder.timerDivider.setVisibility(View.GONE);
+                } else if (app.getStatus().equals(Status.ENABLED_SINCE) && System.currentTimeMillis() < app.getStatusTime()) {
+                    holder.toggleSwitch.setChecked(false);
+                    holder.timerText.setVisibility(View.VISIBLE);
+                    holder.timerDivider.setVisibility(View.VISIBLE);
+                    holder.timerHelper.stop();
+                    long endTime = app.getStatusTime();
+                    holder.timerHelper.startCountdown(
+                            endTime,
+                            timeLeft -> holder.timerText.setText(timeLeft),
+                            pos -> {
+                                finishListener.onTimerFinished(app.getPackageName());
+                            },
+                            position
+                    );
+                } else {
+                    holder.toggleSwitch.setChecked(false);
+                    holder.timerText.setVisibility(View.GONE);
+                    holder.timerDivider.setVisibility(View.GONE);
                 }
 
                 holder.toggleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                    toggleListener.onToggle(position, isChecked, app.getPackageName());
+                    int currentPosition = holder.getBindingAdapterPosition();
+                    if (currentPosition == RecyclerView.NO_POSITION) {
+                        return;
+                    }
+                    DisplayedApp1 currentApp = appList.get(currentPosition);
+                    toggleListener.onToggle(currentPosition, isChecked, currentApp.getPackageName());
                 });
+
                 holder.itemView.setOnClickListener(v -> {
-                    holder.toggleSwitch.setChecked(!holder.toggleSwitch.isChecked());
+                    if (holder.toggleSwitch.isEnabled()) {
+                        holder.toggleSwitch.performClick();
+                    }
                 });
+
             } else {
                 holder.toggleSwitch.setChecked(false);
                 holder.toggleSwitch.setEnabled(false);

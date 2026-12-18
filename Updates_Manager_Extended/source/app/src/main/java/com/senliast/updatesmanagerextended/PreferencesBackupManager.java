@@ -4,24 +4,27 @@
 package com.senliast.updatesmanagerextended;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+
+import java.text.DateFormat;
+import java.util.Date;
+
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 public class PreferencesBackupManager {
 
-    private Context context;
-    private PreferencesManager preferencesManager = new PreferencesManager();
+    private final AppCompatActivity activity;
+    private final PreferencesManager preferencesManager = new PreferencesManager();
     private ActivityResultLauncher<Intent> exportSettingsLauncher;
     private ActivityResultLauncher<Intent> importSettingsLauncher;
 
-    public PreferencesBackupManager(Context context) {
-        this.context = context;
+    public PreferencesBackupManager(AppCompatActivity activity) {
+        this.activity = activity;
 
-        exportSettingsLauncher = ((AppCompatActivity) context).registerForActivityResult(
+        exportSettingsLauncher = activity.registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
@@ -30,7 +33,7 @@ public class PreferencesBackupManager {
                     }
                 });
 
-        importSettingsLauncher = ((AppCompatActivity) context).registerForActivityResult(
+        importSettingsLauncher = activity.registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
@@ -44,8 +47,7 @@ public class PreferencesBackupManager {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("application/zip");
-        intent.putExtra(Intent.EXTRA_TITLE, "Updates_Manager_Extended_settings.zip");
-
+        intent.putExtra(Intent.EXTRA_TITLE, "Updates Manager Extended settings - " + getTimestamp() + ".zip");
         exportSettingsLauncher.launch(intent);
     }
 
@@ -53,16 +55,29 @@ public class PreferencesBackupManager {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-
         importSettingsLauncher.launch(intent);
     }
 
     private void exportSettingsToFile(Uri uri) {
-        preferencesManager.exportAllToUri(uri);
+        Shared.preferencesState = Constants.EXPORTING_PREFERENCES;
+        preferencesManager.sendBroadcastPreferencesStateChanged();
+        activity.startActivity(new Intent(activity, PreferencesAreInWorkActivity.class));
+        new Thread(() -> preferencesManager.exportAllToUri(uri)).start();
     }
 
     private void importSettingsFromFile(Uri uri) {
-        preferencesManager.importAllFromUri(uri, context);
+        Shared.preferencesState = Constants.IMPORTING_PREFERENCES;
+        preferencesManager.sendBroadcastPreferencesStateChanged();
+        activity.startActivity(new Intent(activity, PreferencesAreInWorkActivity.class));
+        new Thread(() -> preferencesManager.importAllFromUri(uri, activity)).start();
+    }
+
+    public static String getTimestamp() {
+        String timestamp = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date());
+        return timestamp
+                .replace(":", ".")
+                .replace(",", "")
+                .trim();
     }
 }
 

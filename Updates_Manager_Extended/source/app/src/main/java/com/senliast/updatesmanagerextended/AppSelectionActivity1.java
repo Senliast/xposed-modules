@@ -28,7 +28,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.senliast.UmeApplication;
 
 import me.zhanghai.android.fastscroll.FastScroller;
 import me.zhanghai.android.fastscroll.FastScrollerBuilder;
@@ -36,17 +35,17 @@ import me.zhanghai.android.fastscroll.FastScrollerBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class AppSelectionActivity1 extends AppCompatActivity implements AppCountdownTimerHelper.OnTimerFinishListener {
     private RecyclerView recyclerView;
     private AppAdapter1 appAdapter1;
-    private List<AppInfo1> appList;
-    private List<AppInfo1> finalAppList;
+    private List<DisplayedApp1> appList;
+    private List<DisplayedApp1> finalAppList;
     private Set<SavedApp> savedApps;
     private SearchView searchView;
     PreferencesManager preferencesManager = new PreferencesManager();
@@ -56,7 +55,6 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
     private Toolbar toolbar;
     private List<Group> groups = new ArrayList<>();
     private FloatingActionButton fabEdit;
-    private ColorMatrix matrix = new ColorMatrix();
     private View viewDialogDisable;
     private AlertDialog alertDialogDialogDisable;
     private Button buttonDialogDisablePermanentlyButton;
@@ -67,6 +65,11 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
     private Button buttonDialogDisableCancel;
     private TextView textViewDialogDisableTitle;
     private boolean dialogDisableAnyOptionSelected = false;
+    private ColorMatrix matrix = new ColorMatrix();
+    private ExecutorService executor;
+    private Future<?> loadingTask;
+    private int loadingTaskId = 0;
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,7 +107,7 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(!Utils.isDarkModeActive());
         controller.setAppearanceLightNavigationBars(!Utils.isDarkModeActive());
-
+        matrix.setSaturation(0f);
         toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayShowTitleEnabled(false);
@@ -123,26 +126,22 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
                 .build();
         viewDialogLoading = getLayoutInflater().inflate(R.layout.dialog_loading, null);
         builder = new MaterialAlertDialogBuilder(this);
-        alertDialogDialogLoading = builder.create();
         builder.setView(viewDialogLoading);
         alertDialogDialogLoading = builder.create();
         searchView = findViewById(R.id.searchView);
         setupSearchView();
-        matrix.setSaturation(0f);
         appList = new ArrayList<>();
         finalAppList = new ArrayList<>();
         savedApps = new HashSet<>();
         groups = preferencesManager.getGroups();
-        appAdapter1 = new AppAdapter1(groups, AppGlobals.groupToEdit, finalAppList, savedApps, new AppAdapter1.OnToggleListener() {
+        appAdapter1 = new AppAdapter1(finalAppList, new AppAdapter1.OnToggleListener() {
             @Override
             public void onToggle(int position, boolean desiredState, String packageName) {
-                // We will update the preferences and tell the adapter to reload them.
                 handleSwitchToggle(position, desiredState, packageName);
             }
 
         }, this);
         recyclerView.setAdapter(appAdapter1);
-        // recyclerView.setPadding(0, 0, 0, 0);
         recyclerView.setClipToPadding(false);
 
         toolbar.setNavigationOnClickListener(new View.OnClickListener() {
@@ -155,8 +154,7 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
         fabEdit.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Intent intent = new Intent(AppSelectionActivity1.this, AppSelectionActivity2.class);
-                startActivity(intent);
+                startActivity(new Intent(AppSelectionActivity1.this, AppSelectionActivity2.class));
             }
         });
 
@@ -173,6 +171,7 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
             public boolean onQueryTextSubmit(String query) {
                 filterApps();
                 sortApps();
+                appAdapter1.notifyDataSetChanged();
                 return true;
             }
 
@@ -180,6 +179,7 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
             public boolean onQueryTextChange(String newText) {
                 filterApps();
                 sortApps();
+                appAdapter1.notifyDataSetChanged();
                 return true;
             }
         });
@@ -187,6 +187,7 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
         searchView.setOnCloseListener(() -> {
             filterApps();
             sortApps();
+            appAdapter1.notifyDataSetChanged();
             return false;
         });
     }
@@ -198,14 +199,13 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
             finalAppList.addAll(appList);
         } else {
             String lowerQuery = query.toLowerCase();
-            for (AppInfo1 app : appList) {
+            for (DisplayedApp1 app : appList) {
                 if (app.getAppName().toLowerCase().contains(lowerQuery) ||
                         app.getPackageName().toLowerCase().contains(lowerQuery)) {
                     finalAppList.add(app);
                 }
             }
         }
-        appAdapter1.notifyDataSetChanged();
     }
 
     private void buildList() {
@@ -214,39 +214,83 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
         alertDialogDialogLoading.setCanceledOnTouchOutside(false);
         alertDialogDialogLoading.setOnKeyListener((dialog, keyCode, event) -> true);
 
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.execute(() -> {
+        final int currentTaskId = ++loadingTaskId;
 
-            appList.clear();
-            finalAppList.clear();
+        if (loadingTask != null && !loadingTask.isDone()) {
+            loadingTask.cancel(true);
+        }
+
+        if (executor == null || executor.isShutdown()) {
+            executor = Executors.newSingleThreadExecutor();
+        }
+
+        List<SavedApp> savedAppsSnapshot = new ArrayList<>(savedApps);
+
+        loadingTask = executor.submit(() -> {
+            List<DisplayedApp1> newAppList = new ArrayList<>();
+            List<SavedApp> newSavedApps = new ArrayList<>();
             PackageManager pm = getPackageManager();
-            Iterator<SavedApp> iteratorToggledApps = savedApps.iterator();
-            while (iteratorToggledApps.hasNext()) {
-                SavedApp item = iteratorToggledApps.next();
+
+            for (SavedApp item : savedAppsSnapshot) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+
                 try {
-                    Drawable icon = pm.getApplicationIcon(item.packageName);
-                    appList.add(new AppInfo1(item.appName, item.packageName, icon, item.status, item.statusTime));
-                } catch (Exception e){
-                    Drawable icon = preferencesManager.getSavedAppIcon(UmeApplication.getAppContext(), item.packageName);
+                    Drawable icon = pm.getApplicationIcon(item.getPackageName());
+                    String name = pm.getApplicationLabel(pm.getApplicationInfo(item.getPackageName(), PackageManager.GET_META_DATA)).toString();
+                    newAppList.add(new DisplayedApp1(name, item.getPackageName(), icon, item.getStatus(), item.getStatusTime()));
+                    newSavedApps.add(new SavedApp(name, item.getPackageName(), icon, item.getStatus(), item.getStatusTime(), groups.get(Shared.groupIndexToEdit).getId()));
+                } catch (Exception e) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        return;
+                    }
+
+                    Drawable icon = item.getIcon();
+                    icon = icon.mutate();
                     icon.setColorFilter(new ColorMatrixColorFilter(matrix));
-                    appList.add(new AppInfo1(item.appName, item.packageName, icon, item.status, item.statusTime));
+
+                    newAppList.add(new DisplayedApp1(item.getAppName(), item.getPackageName(), item.getIcon(), item.getStatus(), item.getStatusTime()));
+                    newSavedApps.add(new SavedApp(item.getAppName(), item.getPackageName(), item.getIcon(), item.getStatus(), item.getStatusTime(), groups.get(Shared.groupIndexToEdit).getId()
+                    ));
                 }
             }
 
-            finalAppList.addAll(appList);
+            if (Thread.currentThread().isInterrupted()) {
+                return;
+            }
 
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
+                if (currentTaskId != loadingTaskId) {
+                    return;
+                }
+
+                appList.clear();
+                appList.addAll(newAppList);
+
+                savedApps.clear();
+                savedApps.addAll(newSavedApps);
+
+                saveToggledApps();
+
                 filterApps();
                 sortApps();
+
+                if (appAdapter1 != null) {
+                    appAdapter1.notifyDataSetChanged();
+                }
+
                 alertDialogDialogLoading.dismiss();
             });
         });
-        executor.shutdown();
     }
 
     private void sortApps() {
         Collections.sort(finalAppList, (app1, app2) -> app1.getAppName().compareToIgnoreCase(app2.getAppName()));
-        appAdapter1.notifyItemRangeChanged(0, finalAppList.size());
     }
 
     private void loadSavedApps() {
@@ -254,14 +298,31 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
         savedApps.clear();
 
         groups.addAll(preferencesManager.getGroups());
-        savedApps.addAll(groups.get(AppGlobals.groupToEdit).getAppsToBlockUpdates());
+        savedApps.addAll(groups.get(Shared.groupIndexToEdit).getAppsToBlockUpdates());
 
-        if (appAdapter1 != null) { appAdapter1.notifyDataSetChanged(); }
+        buildList();
     }
 
     private void saveToggledApps() {
-        groups.get(AppGlobals.groupToEdit).setAppsToBlockUpdates(savedApps);
+        groups.get(Shared.groupIndexToEdit).setAppsToBlockUpdates(savedApps);
         preferencesManager.setGroups(groups);
+    }
+
+    private void reloadSingleApp(String packageName) {
+        for (SavedApp savedApp: savedApps) {
+            if (savedApp.getPackageName().equals(packageName)) {
+                for (DisplayedApp1 displayedApp1 : appList) {
+                    if (displayedApp1.getPackageName().equals(packageName)) {
+                        displayedApp1.setStatus(savedApp.getStatus(), savedApp.getStatusTime());
+                    }
+                }
+                for (DisplayedApp1 displayedApp1 : finalAppList) {
+                    if (displayedApp1.getPackageName().equals(packageName)) {
+                        displayedApp1.setStatus(savedApp.getStatus(), savedApp.getStatusTime());
+                    }
+                }
+            }
+        }
     }
 
     @Override
@@ -274,18 +335,53 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
         // at all cost. Therefore, the list will be cleared and filled again. Because, for the inventor of
         // adapter, it was of course not possible to make adapter refresh the reference automatically...
         loadSavedApps();
-        buildList();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (loadingTask != null) {
+            loadingTask.cancel(true);
+            loadingTask = null;
+        }
+
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
+
+        if (alertDialogDialogLoading != null && alertDialogDialogLoading.isShowing()) {
+            alertDialogDialogLoading.dismiss();
+        }
+
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+
+        loadingTaskId++;
+
+        if (loadingTask != null) {
+            loadingTask.cancel(true);
+            loadingTask = null;
+        }
+
+        if (alertDialogDialogLoading != null && alertDialogDialogLoading.isShowing()) {
+            alertDialogDialogLoading.dismiss();
+        }
     }
 
     private void handleSwitchToggle(int position, boolean desiredState, String packageName) {
         if (desiredState) {
             for (SavedApp savedApp: savedApps) {
-                if (savedApp.packageName.equals(packageName)) {
+                if (savedApp.getPackageName().equals(packageName)) {
                     savedApp.setStatus(Status.ENABLED_IMMEDIATELY);
                     saveToggledApps();
+                    reloadSingleApp(packageName);
+                    appAdapter1.notifyItemChanged(position);
                 }
             }
-            appAdapter1.notifyItemChanged(position);
         } else {
             dialogDisableAnyOptionSelected = false;
             viewDialogDisable = getLayoutInflater().inflate(R.layout.dialog_disable, null);
@@ -302,94 +398,92 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
                 @Override
                 public void onClick(View v) {
                     for (SavedApp savedApp: savedApps) {
-                        if (savedApp.packageName.equals(packageName)) {
+                        if (savedApp.getPackageName().equals(packageName)) {
                             savedApp.setStatus(Status.DISABLED);
                             saveToggledApps();
                         }
                     }
                     dialogDisableAnyOptionSelected = true;
                     alertDialogDialogDisable.dismiss();
-                    appAdapter1.notifyDataSetChanged();
                 }
             });
             buttonDialogDisable15Min.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     for (SavedApp savedApp: savedApps) {
-                        if (savedApp.packageName.equals(packageName)) {
+                        if (savedApp.getPackageName().equals(packageName)) {
                             savedApp.setStatus(Status.ENABLED_SINCE, System.currentTimeMillis() + (15 * 60 * 1000));
                             saveToggledApps();
                         }
                     }
                     dialogDisableAnyOptionSelected = true;
                     alertDialogDialogDisable.dismiss();
-                    appAdapter1.notifyDataSetChanged();
                 }
             });
             buttonDialogDisable30Min.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     for (SavedApp savedApp: savedApps) {
-                        if (savedApp.packageName.equals(packageName)) {
+                        if (savedApp.getPackageName().equals(packageName)) {
                             savedApp.setStatus(Status.ENABLED_SINCE, System.currentTimeMillis() + (30 * 60 * 1000));
                             saveToggledApps();
                         }
                     }
                     dialogDisableAnyOptionSelected = true;
                     alertDialogDialogDisable.dismiss();
-                    appAdapter1.notifyDataSetChanged();
                 }
             });
             buttonDialogDisable45Min.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     for (SavedApp savedApp: savedApps) {
-                        if (savedApp.packageName.equals(packageName)) {
+                        if (savedApp.getPackageName().equals(packageName)) {
                             savedApp.setStatus(Status.ENABLED_SINCE, System.currentTimeMillis() + (45 * 60 * 1000));
                             saveToggledApps();
                         }
                     }
                     dialogDisableAnyOptionSelected = true;
                     alertDialogDialogDisable.dismiss();
-                    appAdapter1.notifyDataSetChanged();
                 }
             });
             buttonDialogDisable60Min.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     for (SavedApp savedApp: savedApps) {
-                        if (savedApp.packageName.equals(packageName)) {
+                        if (savedApp.getPackageName().equals(packageName)) {
                             savedApp.setStatus(Status.ENABLED_SINCE, System.currentTimeMillis() + (60 * 60 * 1000));
                             saveToggledApps();
                         }
                     }
                     dialogDisableAnyOptionSelected = true;
                     alertDialogDialogDisable.dismiss();
-                    appAdapter1.notifyDataSetChanged();
                 }
             });
             buttonDialogDisableCancel.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (appAdapter1 != null) {
-                        appAdapter1.revertSwitch(position);
-                    }
                     alertDialogDialogDisable.dismiss();
-                    appAdapter1.notifyDataSetChanged();
                 }
             });
             builder.setView(viewDialogDisable);
             alertDialogDialogDisable = builder.create();
             alertDialogDialogDisable.setCancelable(true);
 
-            // Revert switch as well if dialog has been dismissed not by "Cancel" button, but,
-            // for example, by clicking outside.
+            // Revert switch as well if dialog has been dismissed not by "Cancel" button, but, for example, by clicking outside.
             alertDialogDialogDisable.setOnDismissListener(new DialogInterface.OnDismissListener() {
                 @Override
                 public void onDismiss(DialogInterface dialog) {
+                    int currentPosition = findDisplayedPosition(packageName);
+
                     if (!dialogDisableAnyOptionSelected) {
-                        if (appAdapter1 != null) {
-                            appAdapter1.revertSwitch(position);
+                        if (currentPosition != RecyclerView.NO_POSITION) {
+                            appAdapter1.revertSwitch(currentPosition);
+                        }
+                    } else {
+                        reloadSingleApp(packageName);
+
+                        if (currentPosition != RecyclerView.NO_POSITION) {
+                            appAdapter1.notifyItemChanged(currentPosition);
                         }
                     }
                 }
@@ -399,12 +493,23 @@ public class AppSelectionActivity1 extends AppCompatActivity implements AppCount
     }
 
     @Override
-    public void onTimerFinished(String packageName, int position) {
-        for (SavedApp savedApp: savedApps) {
-            if (savedApp.packageName.equals(packageName)) {
-                savedApp.setStatus(Status.ENABLED_IMMEDIATELY);
-                appAdapter1.notifyItemChanged(position);
+    public void onTimerFinished(String packageName) {
+        if (isFinishing() || isDestroyed() || appAdapter1 == null) {
+            return;
+        }
+
+        int currentPosition = findDisplayedPosition(packageName);
+        if (currentPosition != RecyclerView.NO_POSITION) {
+            appAdapter1.notifyItemChanged(currentPosition);
+        }
+    }
+
+    private int findDisplayedPosition(String packageName) {
+        for (int i = 0; i < finalAppList.size(); i++) {
+            if (finalAppList.get(i).getPackageName().equals(packageName)) {
+                return i;
             }
         }
+        return RecyclerView.NO_POSITION;
     }
 }

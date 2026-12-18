@@ -3,16 +3,16 @@ package com.senliast.updatesmanagerextended;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.CompoundButton;
 
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
-import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
@@ -32,7 +32,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -42,12 +41,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class InstallationSourceSelectionActivity extends AppCompatActivity {
-
     private RecyclerView recyclerView;
     private InstallationSourceAdapter installationSourceAdapter;
-    private List<InstallationSourceInfo> appList;
-    private List<InstallationSourceInfo> finalAppList;
-    private Set<String> toggledApps;
+    private List<InstallationSource> appList;
+    private List<InstallationSource> finalAppList;
+    private Set<InstallationSource> toggledApps;
     private boolean sortToggledFirst = false;
     private SearchView searchView;
     PreferencesManager preferencesManager = new PreferencesManager();
@@ -56,8 +54,10 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
     private AlertDialog alertDialogDialogLoading;
     private Toolbar toolbar;
     private List<Group> groups = new ArrayList<>();
-    private ObjectBackgroundView obvSwitchBlockAll;
     private MaterialSwitch switchBlockAll;
+    PackageManager pm;
+    private final ColorMatrix matrix = new ColorMatrix();
+    MaterialCardView mcvBlockAll;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,7 +94,7 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(!Utils.isDarkModeActive());
         controller.setAppearanceLightNavigationBars(!Utils.isDarkModeActive());
-
+        matrix.setSaturation(0f);
         toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayShowTitleEnabled(false);
@@ -119,25 +119,83 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
         alertDialogDialogLoading = builder.create();
         searchView = findViewById(R.id.searchView);
         setupSearchView();
-        obvSwitchBlockAll = findViewById(R.id.obvSwitchBlockAll);
-        obvSwitchBlockAll.setRectangleColor(MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorPrimaryContainer));
         switchBlockAll = findViewById(R.id.switchBlockAll);
+        mcvBlockAll = findViewById(R.id.cardBlockAll);
 
         appList = new ArrayList<>();
         finalAppList = new ArrayList<>();
         toggledApps = new HashSet<>();
 
-        installationSourceAdapter = new InstallationSourceAdapter(finalAppList, toggledApps, new InstallationSourceAdapter.OnToggleListener() {
+        pm = getPackageManager();
+
+        installationSourceAdapter = new InstallationSourceAdapter(finalAppList, new InstallationSourceAdapter.OnToggleListener() {
             @Override
             public void onToggle(String packageName, boolean isChecked) {
-                if (isChecked) {
-                    toggledApps.add(packageName);
-                } else {
-                    toggledApps.remove(packageName);
+                // Update displayed objects
+                for (InstallationSource src : appList) {
+                    if (src.getPackageName().equals(packageName)) {
+                        src.setEnabled(isChecked);
+                        break;
+                    }
                 }
+
+                // Update saved set
+                boolean found = false;
+                for (InstallationSource src : toggledApps) {
+                    if (src.getPackageName().equals(packageName)) {
+                        src.setEnabled(isChecked);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found && isChecked) {
+                    for (InstallationSource src : appList) {
+                        if (src.getPackageName().equals(packageName)) {
+                            toggledApps.add(new InstallationSource(
+                                    src.getAppName(),
+                                    src.getPackageName(),
+                                    src.getIcon(),
+                                    true,
+                                    groups.get(Shared.groupIndexToEdit).getId()
+                            ));
+                            break;
+                        }
+                    }
+                }
+
+                boolean removed = false;
+                if (!isChecked) {
+                    toggledApps.removeIf(src -> src.getPackageName().equals(packageName));
+
+                    boolean installed = false;
+                    try {
+                        pm.getApplicationInfo(packageName, 0);
+                        installed = true;
+                    } catch (PackageManager.NameNotFoundException ignored) {}
+
+                    if (!installed) {
+                        appList.removeIf(src -> src.getPackageName().equals(packageName));
+                        removed = true;
+                    }
+                }
+
                 saveGroups();
-                if (sortToggledFirst) {
+
+                if (removed || sortToggledFirst) {
+                    filterApps();
                     sortApps();
+                } else {
+                    int position = -1;
+                    for (int i = 0; i < finalAppList.size(); i++) {
+                        if (finalAppList.get(i).getPackageName().equals(packageName)) {
+                            position = i;
+                            break;
+                        }
+                    }
+                    if (position != -1) {
+                        installationSourceAdapter.notifyItemChanged(position);
+                    }
                 }
             }
         });
@@ -153,26 +211,35 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
             }
         });
 
-        switchBlockAll.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                groups.get(AppGlobals.groupToEdit).setBlockAllInstallationSources(isChecked);
-                saveGroups();
-                sortApps();
+        switchBlockAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            groups.get(Shared.groupIndexToEdit).setBlockAllInstallationSources(isChecked);
 
-                if (isChecked) {
-                    disableRecyclerView();
-                } else {
-                    enableRecyclerView();
+            if (isChecked) {
+                toggledApps.clear();
+                groups.get(Shared.groupIndexToEdit).setInstallationSources(new HashSet<>());
+                saveGroups();
+
+                for (InstallationSource src : appList) {
+                    src.setEnabled(true);
                 }
+                disableRecyclerView();
+                installationSourceAdapter.notifyDataSetChanged();
+            } else {
+                toggledApps.clear();
+                for (InstallationSource src : appList) {
+                    src.setEnabled(false);
+                }
+                saveGroups();
+                enableRecyclerView();
+                loadInstalledApps();
             }
         });
 
-        obvSwitchBlockAll.setOnClickListener(v -> {
-            switchBlockAll.setChecked(!switchBlockAll.isChecked());
-        });
+        mcvBlockAll.setOnClickListener(v ->
+                switchBlockAll.setChecked(!switchBlockAll.isChecked())
+        );
 
-        if (groups.get(AppGlobals.groupToEdit).getBlockAllInstallationSources()) {
+        if (groups.get(Shared.groupIndexToEdit).getBlockAllInstallationSources()) {
             switchBlockAll.setChecked(true);
             disableRecyclerView();
         } else {
@@ -213,7 +280,7 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
             finalAppList.addAll(appList);
         } else {
             String lowerQuery = query.toLowerCase();
-            for (InstallationSourceInfo app : appList) {
+            for (InstallationSource app : appList) {
                 if (app.getAppName().toLowerCase().contains(lowerQuery) ||
                         app.getPackageName().toLowerCase().contains(lowerQuery)) {
                     finalAppList.add(app);
@@ -229,43 +296,105 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
         alertDialogDialogLoading.setCanceledOnTouchOutside(false);
         alertDialogDialogLoading.setOnKeyListener((dialog, keyCode, event) -> true);
 
+        final boolean blockAll = groups.get(Shared.groupIndexToEdit).getBlockAllInstallationSources();
+        final List<InstallationSource> toggledSnapshot = new ArrayList<>(toggledApps);
+        final int groupId = groups.get(Shared.groupIndexToEdit).getId();
+
         ExecutorService executor = Executors.newSingleThreadExecutor();
         executor.execute(() -> {
-            appList.clear();
-            finalAppList.clear();
+            List<InstallationSource> newAppList = new ArrayList<>();
+            List<InstallationSource> newToggledApps = new ArrayList<>();
 
-            PackageManager pm = getPackageManager();
+            Set<String> toggledPackageNames = new HashSet<>();
+            for (InstallationSource src : toggledSnapshot) {
+                if (src.getPackageName() != null) {
+                    toggledPackageNames.add(src.getPackageName());
+                }
+            }
 
-            List<PackageInfo> packages = pm.getInstalledPackages(
-                    PackageManager.GET_PERMISSIONS
-            );
-
-            // As already said, we are interested only in apps, that can update other apps automatically. So, showing
-            // only such apps.
             Set<String> targetPermissions = new HashSet<>();
             targetPermissions.add("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION");
             targetPermissions.add("android.permission.INSTALL_PACKAGES");
             targetPermissions.add("android.permission.USE_INSTALLER_V2");
 
+            List<PackageInfo> packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS);
+
             for (PackageInfo pkg : packages) {
                 if (pkg.requestedPermissions == null) continue;
 
+                boolean matches = false;
                 for (String perm : pkg.requestedPermissions) {
                     if (targetPermissions.contains(perm)) {
-                        String appName =  pkg.applicationInfo.loadLabel(pm).toString();
-                        Drawable appIcon = pkg.applicationInfo.loadIcon(pm);
-                        String packageName = pkg.applicationInfo.packageName;
-                        appList.add(new InstallationSourceInfo(appName, packageName, appIcon));
+                        matches = true;
                         break;
+                    }
+                }
+                if (!matches) continue;
+
+                String packageName = pkg.packageName;
+                String appName = pkg.applicationInfo.loadLabel(pm).toString();
+                Drawable appIcon = pkg.applicationInfo.loadIcon(pm);
+
+                boolean isEnabled = !blockAll && toggledPackageNames.contains(packageName);
+
+                InstallationSource item = new InstallationSource(
+                        appName, packageName, appIcon, isEnabled, groupId);
+
+                newAppList.add(item);
+
+                if (isEnabled) {
+                    newToggledApps.add(new InstallationSource(
+                            appName, packageName, appIcon, true, groupId));
+                }
+            }
+
+            if (!blockAll) {
+                for (InstallationSource toggledApp : toggledSnapshot) {
+                    boolean stillInstalled = false;
+                    try {
+                        pm.getApplicationInfo(toggledApp.getPackageName(), 0);
+                        stillInstalled = true;
+                    } catch (PackageManager.NameNotFoundException ignored) {}
+
+                    if (!stillInstalled && toggledApp.isEnabled()) {
+                        Drawable icon = toggledApp.getIcon();
+                        if (icon != null) {
+                            icon = icon.mutate();
+                            icon.setColorFilter(new ColorMatrixColorFilter(matrix));
+                        }
+
+                        InstallationSource item = new InstallationSource(
+                                toggledApp.getAppName(),
+                                toggledApp.getPackageName(),
+                                null,
+                                true,
+                                groupId);
+                        item.setIcon(icon);
+
+                        newAppList.add(item);
+                        newToggledApps.add(toggledApp);
                     }
                 }
             }
 
-            finalAppList.addAll(appList);
-
             runOnUiThread(() -> {
+                appList.clear();
+                appList.addAll(newAppList);
+
+                toggledApps.clear();
+                toggledApps.addAll(newToggledApps);
+
+                saveGroups();
+
                 filterApps();
                 sortApps();
+
+                if (blockAll) {
+                    disableRecyclerView();
+                } else {
+                    enableRecyclerView();
+                }
+
                 alertDialogDialogLoading.dismiss();
             });
         });
@@ -274,11 +403,15 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
 
     private void sortApps() {
         if (sortToggledFirst && !switchBlockAll.isChecked()) {
-            Collections.sort(finalAppList, new Comparator<InstallationSourceInfo>() {
+            Collections.sort(finalAppList, new Comparator<InstallationSource>() {
                 @Override
-                public int compare(InstallationSourceInfo app1, InstallationSourceInfo app2) {
-                    boolean isToggled1 = toggledApps.contains(app1.getPackageName());
-                    boolean isToggled2 = toggledApps.contains(app2.getPackageName());
+                public int compare(InstallationSource app1, InstallationSource app2) {
+                    boolean isToggled1 = false;
+                    boolean isToggled2 = false;
+                    for (InstallationSource src : toggledApps) {
+                        if (src.getPackageName().equals(app1.getPackageName())) isToggled1 = true;
+                        if (src.getPackageName().equals(app2.getPackageName())) isToggled2 = true;
+                    }
                     if (isToggled1 && !isToggled2) return -1;
                     if (!isToggled1 && isToggled2) return 1;
                     return app1.getAppName().compareToIgnoreCase(app2.getAppName());
@@ -294,11 +427,11 @@ public class InstallationSourceSelectionActivity extends AppCompatActivity {
         groups.addAll(preferencesManager.getGroups());
         if (installationSourceAdapter != null) { installationSourceAdapter.notifyDataSetChanged(); }
         toggledApps.clear();
-        toggledApps.addAll(Arrays.asList(groups.get(AppGlobals.groupToEdit).getInstallationSources().split(",")));
+        toggledApps.addAll(groups.get(Shared.groupIndexToEdit).getInstallationSources());
     }
 
     private void saveGroups() {
-        groups.get(AppGlobals.groupToEdit).setInstallationSources(String.join(",", toggledApps));
+        groups.get(Shared.groupIndexToEdit).setInstallationSources(toggledApps);
         preferencesManager.setGroups(groups);
     }
 

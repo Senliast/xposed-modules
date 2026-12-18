@@ -40,6 +40,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".PreferencesAreInWorkActivity"
+            android:exported="false">
+        </activity>
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

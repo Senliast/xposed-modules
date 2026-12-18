@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_status_not_loaded">Modul nicht geladen. Entweder wurde Xposed nicht gefunden, ist zu alt, oder Modul ist nicht in Xposed Manager aktiviert</string>
-    <string name="app_status_loaded_disabled">Modul geladen, aber deaktiviert</string>
-    <string name="app_status_loaded_enabled">Modul geladen und aktiv</string>
+    <string name="app_status_not_loaded">Modul nicht geladen</string>
+    <string name="app_status_loaded_setup_complete_disabled">Modul geladen, aber deaktiviert</string>
+    <string name="app_status_loaded_setup_complete_enabled">Modul geladen und aktiv</string>
     <string name="enable_module">Modul aktivieren</string>
     <string name="filter_apps">Apps filtern</string>
     <string name="show_system_apps">System-Apps anzeigen</string>
@@ -14,15 +14,14 @@
     <string name="about_app_part_2">Das ist ein Xposed-Modul, der es ermöglicht, Updates (inkl. automatische Updates) für ausgewählte Apps zu blockieren, egal aus welchem App-Laden diese installiert wurden. Nach dem Auswählen der Apps, für die Updates blockiert weden sollen, wird der App-Laden zwar die Updates weiterhin finden, diese werden jedoch nicht installiert.</string>
     <string name="about_app_part_4">Entwickelt von Senliast,</string>
     <string name="please_wait">Bitte warten...</string>
-    <string name="preferences_successfully_imported">"Einstellungen erfolgreich aus der Datei importiert: "</string>
-    <string name="not_a_valid_preferences_file">"Dies ist keine Updates Manager Extended-Einstellungen-Datei: "</string>
-    <string name="error_importing_preferences">"Fehler beim Importieren von Einstellungen: "</string>
-    <string name="preferences_successfully_exported">"Einstellungen erfolgreich in die Datei exportiert: "</string>
-    <string name="error_exporting_preferences">"Fehler beim Exportieren von Einstellungen: "</string>
-    <string name="app_status_waiting_for_reboot">Modul inaktiv, da es aktualisiert oder installiert wurde, und das Gerät noch nicht neu gestartet wurde. Alle Updates sind zugelassen! Bitte starten Sie das Gerät neu, damit das Modul funktioniert.</string>
+    <string name="preferences_successfully_imported">Einstellungen erfolgreich importiert</string>
+    <string name="not_a_valid_preferences_file">dies ist keine Updates Manager Extended-Einstellungen-Datei.</string>
+    <string name="error_importing_preferences">Fehler beim Importieren von Einstellungen</string>
+    <string name="preferences_successfully_exported">Einstellungen erfolgreich exportiert</string>
+    <string name="error_exporting_preferences">Fehler beim Exportieren von Einstellungen</string>
+    <string name="app_status_waiting_for_reboot_old">Modul inaktiv, da es aktualisiert oder installiert wurde, und das Gerät noch nicht neu gestartet wurde. Alle Updates sind zugelassen! Bitte starten Sie das Gerät neu, damit das Modul funktioniert.</string>
     <string name="welcome_message_title">Willkomen bei Updates Manager Extended Xposed-Modul</string>
     <string name="ok">OK</string>
-    <string name="info_always_reboot_after_update">Bitte, nachdem Sie dieses Modul aktualisieren, starten Sie immer das Gerät neu, damit das Modul weiterhin funktioniert.</string>
     <string name="select_installation_sources">Installationsquellen (App-Marktplätze) auswählen</string>
     <string name="select_groups">Regelgruppen verwalten</string>
     <string name="add_group_title">Gruppe hinzufügen</string>
@@ -46,4 +45,16 @@
     <string name="app_status_paused">"Modul geladen aber auf Pause, verbleibend: "</string>
     <string name="app_status_disabled_for_groups">Modul deaktiviert</string>
     <string name="disable_app">App deaktivieren (Updates erlauben)</string>
+    <string name="app_status_waiting_for_reboot_new">Einstellungen können nicht geändert werden, da das Modul aktualisiert wurde, das Gerät jedoch noch nicht neu gestartet wurde. Ihre letzte Einstellungen sind trotzdem in Kraft.</string>
+    <string name="info_turn_off_battery_optimization">Bitte stellen Sie sicher, dass die Akku-Optimierung für die App in den Einstellungen von Ihrem Gerät ausgeschaltet ist.</string>
+    <string name="imported_from_file">"Importiert aus Datei: "</string>
+    <string name="exported_to_file">"Exportiert nach: "</string>
+    <string name="error_while_importing">"Fehler beim Versuch, zu importieren: "</string>
+    <string name="error_while_exporting">"Fehler beim Versuch, zu exportieren: "</string>
+    <string name="upgrading_preferences_please_wait">Einstellungen-Datenbank wird aktualisiert, bitte warten...</string>
+    <string name="importing_preferences_please_wait">Einstellungen werden importiert, bitte warten...</string>
+    <string name="exporting_preferences_please_wait">Einstellungen werden exportiert, bitte warten...</string>
+    <string name="preferences_will_be_erased_title">Einstellungen werden gelöscht</string>
+    <string name="preferences_will_be_erased_text">Alle vorhandenen Einstellungen werden gelöscht. Fortsetzen?</string>
+    <string name="preferences_file_is_corrupted">die Einstellungen-Datei ist beschädigt.</string>
 </resources>

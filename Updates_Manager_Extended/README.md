@@ -23,7 +23,7 @@ The main reason for creating this module was aggressive auto-update policy of Go
    - will not work with original Xposed
 
 ## Download
-You can download latest release from: https://github.com/Senliast/xposed-modules/releases/tag/Updates-Manager-Extended-v6.0.
+You can download latest release from: https://github.com/Senliast/xposed-modules/releases/tag/Updates-Manager-Extended-v7.0.
 
 ## Installation
 1. Install the APK.
@@ -43,7 +43,13 @@ Q: Why does it need access to Android system and not to Package Installer?
 A: The Package Installer application is more a GUI, mainly intended for installing APKs. The part that is handling the logic and installation process is part of Android, exactly said its located in com.android.server.pm, therefore, access to Android system is needed.
 
 Q: Is it compatible with WSA?  
-A: Yes 
+A: Yes
+
+Q: Which users / profiles will the updates be blocked for?  
+A: The updates will be blocked for all profiles where the target app is installed.
+
+Q: If i have multiple users - which user do i install the UME app under?  
+A: Always install the UME app under main user.
 
 ## Key words
 Google Play, disable android app updates, disable android app auto updates, Google Play updates, android app updates blocker, block android app updates, Xposed, LSPosed, root, Magisk, Vector, EdXposed

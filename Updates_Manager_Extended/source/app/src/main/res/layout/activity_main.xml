@@ -35,12 +35,10 @@
                 app:cardPreventCornerOverlap="false"
                 app:strokeWidth="0dp">
 
-                <LinearLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
                     android:minHeight="64dp"
-                    android:orientation="horizontal"
                     android:paddingLeft="16dp"
                     android:paddingTop="30dp"
                     android:paddingRight="16dp"
@@ -49,18 +47,24 @@
                     <ImageView
                         android:id="@+id/imageStatusIcon"
                         android:layout_width="50dp"
-                        android:layout_height="50dp" />
+                        android:layout_height="50dp"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintBottom_toBottomOf="parent" />
 
                     <TextView
                         android:id="@+id/textStatus"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="16dp"
-                        android:layout_weight="1"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="?attr/colorOnPrimaryContainer" />
+                        android:textColor="?attr/colorOnPrimaryContainer"
+                        app:layout_constraintBottom_toBottomOf="@id/imageStatusIcon"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toEndOf="@id/imageStatusIcon"
+                        app:layout_constraintTop_toTopOf="@id/imageStatusIcon" />
 
-                </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
@@ -83,7 +87,7 @@
                     android:minHeight="64dp"
                     android:orientation="horizontal"
                     android:paddingStart="16dp"
-                    android:paddingEnd="8dp">
+                    android:paddingEnd="16dp">
 
                     <TextView
                         android:id="@+id/textViewEnableModule"

@@ -156,7 +156,7 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
         });
     }
 
-    public void showAddDialog() {
+    private void showAddDialog() {
         viewDialogAdd = getLayoutInflater().inflate(R.layout.dialog_add_group, null);
         builder = new MaterialAlertDialogBuilder(this);
         editTextGroupNameCreate = viewDialogAdd.findViewById(R.id.editTextGroupName);
@@ -168,7 +168,7 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
             public void onClick(View v) {
                 alertDialogDialogAdd.dismiss();
                 String name = editTextGroupNameCreate.getText().toString();
-                groups.add(new Group(name, "", new HashSet<>(), true, Status.ENABLED_IMMEDIATELY, 0L));
+                groups.add(new Group(name, new HashSet<>(), new HashSet<>(), true, Status.ENABLED_IMMEDIATELY, 0L));
                 adapter.notifyItemInserted(groups.size() - 1);
                 preferencesManager.setGroups(groups);
                 recyclerView.scrollToPosition(groups.size() - 1);
@@ -207,12 +207,10 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
             );
 
             editTextGroupNameCreate.post(() -> {
-                InputMethodManager imm = (InputMethodManager)
-                        getSystemService(Context.INPUT_METHOD_SERVICE);
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
 
                 if (imm != null) {
-                    imm.showSoftInput(editTextGroupNameCreate,
-                            InputMethodManager.SHOW_IMPLICIT);
+                    imm.showSoftInput(editTextGroupNameCreate, InputMethodManager.SHOW_IMPLICIT);
                 }
             });
         });
@@ -221,16 +219,12 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
     }
 
     private void enableDragAndDrop() {
-        ItemTouchHelper.Callback callback = new ItemTouchHelper.SimpleCallback(
-                ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
-
+        ItemTouchHelper.Callback callback = new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
             @Override
-            public boolean onMove(@NonNull RecyclerView recyclerView,
-                                  @NonNull RecyclerView.ViewHolder viewHolder,
-                                  @NonNull RecyclerView.ViewHolder target) {
+            public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
 
-                int fromPosition = viewHolder.getAdapterPosition();
-                int toPosition = target.getAdapterPosition();
+                int fromPosition = viewHolder.getBindingAdapterPosition();
+                int toPosition = target.getBindingAdapterPosition();
 
                 if (fromPosition == RecyclerView.NO_POSITION || toPosition == RecyclerView.NO_POSITION) {
                     return false;
@@ -249,7 +243,8 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
 
             @Override
             public boolean isLongPressDragEnabled() {
-                return true;   // This enables long-press to start dragging
+                // This enables long-press to start dragging
+                return true;
             }
 
             @Override
@@ -332,17 +327,13 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
         alertDialogDialogRename.setOnShowListener(d -> {
             editTextGroupNameRename.requestFocus();
 
-            alertDialogDialogRename.getWindow().setSoftInputMode(
-                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-            );
+            alertDialogDialogRename.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
 
             editTextGroupNameRename.post(() -> {
-                InputMethodManager imm = (InputMethodManager)
-                        getSystemService(Context.INPUT_METHOD_SERVICE);
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
 
                 if (imm != null) {
-                    imm.showSoftInput(editTextGroupNameRename,
-                            InputMethodManager.SHOW_IMPLICIT);
+                    imm.showSoftInput(editTextGroupNameRename, InputMethodManager.SHOW_IMPLICIT);
                 }
             });
         });
@@ -385,16 +376,14 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
 
     @Override
     public void onButtonSelectInstallationSourceClicked(int position) {
-        AppGlobals.groupToEdit = position;
-        Intent intent = new Intent(GroupSelectionActivity.this, InstallationSourceSelectionActivity.class);
-        startActivity(intent);
+        Shared.groupIndexToEdit = position;
+        startActivity(new Intent(GroupSelectionActivity.this, InstallationSourceSelectionActivity.class));
     }
 
     @Override
     public void onButtonSelectBlacklistedAppsClicked(int position) {
-        AppGlobals.groupToEdit = position;
-        Intent intent = new Intent(GroupSelectionActivity.this, AppSelectionActivity1.class);
-        startActivity(intent);
+        Shared.groupIndexToEdit = position;
+        startActivity(new Intent(GroupSelectionActivity.this, AppSelectionActivity1.class));
     }
 
 
@@ -521,8 +510,6 @@ public class GroupSelectionActivity extends AppCompatActivity implements GroupAc
 
     @Override
     public void onTimerFinished(int position) {
-        groups.get(position).setStatus(Status.ENABLED_IMMEDIATELY);
-        groups.get(position).setStatusTime(0L);
         adapter.notifyItemChanged(position);
     }
 

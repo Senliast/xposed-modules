@@ -21,6 +21,11 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 public class SplashActivity extends AppCompatActivity {
     PreferencesManager preferencesManager = new PreferencesManager();
+    String videoPath;
+    VideoView videoView;
+    Uri uri;
+    TextView textView;
+    Animation fadeIn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,47 +51,70 @@ public class SplashActivity extends AppCompatActivity {
         controller.setAppearanceLightStatusBars(!Utils.isDarkModeActive());
         controller.setAppearanceLightNavigationBars(!Utils.isDarkModeActive());
 
-        String videoPath = "";
-        VideoView videoView = findViewById(R.id.videoView);
+        videoPath = "";
+        videoView = findViewById(R.id.videoView);
         if (Utils.isDarkModeActive()) {
             videoPath = "android.resource://" + getPackageName() + "/" + R.raw.start_animation_dark;
         } else {
             videoPath = "android.resource://" + getPackageName() + "/" + R.raw.start_animation_light;
         }
-        Uri uri = Uri.parse(videoPath);
+        uri = Uri.parse(videoPath);
         videoView.setVideoURI(uri);
-        TextView textView = findViewById(R.id.textAppTitle);
-        Animation fadeIn = AnimationUtils.loadAnimation(this, R.anim.fade_in);
+        textView = findViewById(R.id.textAppTitle);
+        fadeIn = AnimationUtils.loadAnimation(this, R.anim.fade_in);
+    }
 
-        videoView.setOnCompletionListener(mp -> {
-            new Handler().postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    startActivity(new Intent(SplashActivity.this, MainActivity.class));
-                    finish();
-                }
-            }, 0);
-        });
+    @Override
+    protected void onResume(){
+        super.onResume();
 
         if (preferencesManager.testPreferences()) {
-            // Always upgrade preferences database before doing anything with it.
-            preferencesManager.upgradePreferencesDatabase();
+            if (!Shared.preferencesState.equals(Constants.PREFERENCES_READY)) {
+                startActivity(new Intent(SplashActivity.this, PreferencesAreInWorkActivity.class));
+            } else {
+                if (preferencesManager.isPreferencesUpgradeNeeded()) {
+                    Shared.preferencesState = Constants.UPGRADING_PREFERENCES;
+                    preferencesManager.sendBroadcastPreferencesStateChanged();
+                    startActivity(new Intent(SplashActivity.this, PreferencesAreInWorkActivity.class));
+                    new Thread(() -> {
+                        preferencesManager.upgradePreferencesDatabase();
+                    }).start();
+                } else {
+                    if (!preferencesManager.getPreferencesCreated()) {
+                        videoView.setOnCompletionListener(mp -> {
+                            new Handler().postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    startActivity(new Intent(SplashActivity.this, MainActivity.class));
+                                    finish();
+                                }
+                            }, 0);
+                        });
+                        videoView.start();
+                        new Handler().postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                textView.setAlpha(1);
+                                textView.startAnimation(fadeIn);
+                            }
+                        }, 1000);
+                    } else {
+                        startActivity(new Intent(SplashActivity.this, MainActivity.class));
+                        finish();
+                    }
 
-            if (preferencesManager.getIsFirstStart()) {
-                videoView.start();
+                }
+            }
+        } else {
+            videoView.setOnCompletionListener(mp -> {
                 new Handler().postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        textView.setAlpha(1);
-                        textView.startAnimation(fadeIn);
+                        startActivity(new Intent(SplashActivity.this, MainActivity.class));
+                        finish();
                     }
-                }, 1000);
-            } else {
-                startActivity(new Intent(SplashActivity.this, MainActivity.class));
-                finish();
-            }
-
-        } else {
+                }, 0);
+            });
             videoView.start();
             new Handler().postDelayed(new Runnable() {
                 @Override
@@ -96,6 +124,5 @@ public class SplashActivity extends AppCompatActivity {
                 }
             }, 1000);
         }
-
     }
 }
